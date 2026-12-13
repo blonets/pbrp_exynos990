@@ -104,6 +104,8 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export USE_CCACHE=1
           export CCACHE_EXEC=/usr/bin/ccache
+          export CCACHE_DIR="$HOME/pbrp/.ccache"
+          mkdir -p "$CCACHE_DIR"
           ccache -M 10G || true
           source build/envsetup.sh
           lunch pb_c2s-eng
