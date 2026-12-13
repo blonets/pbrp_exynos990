@@ -55,5 +55,5 @@ PRODUCT_PACKAGES += \
 
 # Credit properties (About page uses MAINTAINER; these are for getprop)
 PRODUCT_PROPERTY_OVERRIDES += \
-    ro.pb.maintainer=Osama_Abotmmaa_and_Muse \
+    ro.pb.maintainer=Osama_Abotammaa_blonets \
     ro.pb.device=c2s
