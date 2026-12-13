@@ -57,6 +57,15 @@ jobs:
           # NOTE: remove-minimal.xml is already included by pbrp-default.xml;
           # adding it again as a local manifest breaks repo sync
           # (remove-project for already-removed projects).
+          # remove-minimal drops external/jpeg, but TW_INCLUDE_JPEG needs
+          # libjpeg; re-add just that project via local manifest.
+          mkdir -p .repo/local_manifests
+          cat > .repo/local_manifests/jpeg.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <manifest>
+            <project path="external/jpeg" name="platform/external/libjpeg-turbo" remote="aosp" />
+          </manifest>
+          XML
           repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
           df -h
 
