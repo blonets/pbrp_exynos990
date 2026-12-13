@@ -48,7 +48,18 @@ jobs:
           mkdir -p ~/pbrp && cd ~/pbrp
           repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb -b android-12.1 --depth=1
           mkdir -p .repo/local_manifests
-          cp .repo/manifests/remove-minimal.xml .repo/local_manifests/remove-minimal.xml
+          python3 - <<'PYEOF'
+          import xml.etree.ElementTree as ET
+          base = ET.parse('.repo/manifests/default.xml').getroot()
+          names = {p.get('name') for p in base.iter('project')}
+          tree = ET.parse('.repo/manifests/remove-minimal.xml')
+          root = tree.getroot()
+          for el in list(root):
+              if el.tag == 'remove-project' and el.get('name') not in names:
+                  root.remove(el)
+          tree.write('.repo/local_manifests/remove-minimal.xml')
+          print('remove-minimal filtered ok')
+          PYEOF
           repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
           df -h
 
