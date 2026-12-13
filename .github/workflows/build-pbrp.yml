@@ -70,6 +70,7 @@ jobs:
           mkdir -p device/samsung
           cp -r "$GITHUB_WORKSPACE" device/samsung/exynos990
           rm -rf device/samsung/exynos990/.git device/samsung/exynos990/.github
+          ln -sfn exynos990 device/samsung/c2s
           cd device/samsung/exynos990
           BASE=https://raw.githubusercontent.com/benly-binh24/twrp_exynos990/android-12.1
           mkdir -p c2s/prebuilt recovery/root/vendor/firmware
