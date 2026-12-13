@@ -72,7 +72,7 @@ jobs:
           # on android-14 makes that a hard error. Downgrade for this
           # module only.
           test -f bootable/recovery/openaes/Android.mk
-          sed -i 's/^\([[:space:]]*LOCAL_MODULE[[:space:]]*[:=].*\)$/\1\nLOCAL_CFLAGS += -Wno-error=deprecated-non-prototype -std=gnu17/' \
+          sed -i 's/^\([[:space:]]*LOCAL_MODULE[[:space:]]*[:=].*\)$/\1\nLOCAL_CFLAGS += -Wno-error=deprecated-non-prototype -Wno-error=unknown-warning-option -std=gnu17/' \
             bootable/recovery/openaes/Android.mk
           COUNT=$(grep -c "deprecated-non-prototype" bootable/recovery/openaes/Android.mk)
           echo "openaes patch insertions: $COUNT"
@@ -85,6 +85,7 @@ jobs:
           rm -rf device/samsung/exynos990
           mkdir -p device/samsung
           cp -r "$GITHUB_WORKSPACE" device/samsung/exynos990
+          if [ "${{ matrix.manifest }}" = "android-14.0" ]; then echo "BOARD_RAMDISK_USE_LZMA := true" >> device/samsung/exynos990/BoardConfig.mk; fi
           rm -rf device/samsung/exynos990/.git device/samsung/exynos990/.github
           # BoardConfig resolution (AOSP board_config.mk wildcard
           # device/*/$(TARGET_DEVICE)/BoardConfig.mk, * crosses slashes):
