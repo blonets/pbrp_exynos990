@@ -73,7 +73,7 @@ jobs:
           if [ -f bootable/recovery/openaes/Android.mk ]; then
             sed -i 's/^\(LOCAL_MODULE.*\)$/\1\nLOCAL_CFLAGS += -Wno-error=deprecated-non-prototype -std=gnu17/' \
               bootable/recovery/openaes/Android.mk
-            grep -n "deprecated-non-prototype" bootable/recovery/openaes/Android.mk
+            grep -n "deprecated-non-prototype" bootable/recovery/openaes/Android.mk || true
           fi
           df -h
 
