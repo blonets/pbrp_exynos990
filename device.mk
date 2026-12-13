@@ -30,11 +30,23 @@ TARGET_SCREEN_HEIGHT := 3200
 PRODUCT_COPY_FILES += $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/root,recovery/root)
 
 
-# EROFS userspace tools (kernel already supports EROFS+ZIP)
+# EROFS userspace tools: device binaries only exist in the android-14
+# manifest (12.1 external/erofs-utils is host-only mkfs.erofs, and
+# fsck.erofs/dump.erofs do not exist there at all). Kernel EROFS mount
+# works on both; tools are added only where the modules exist.
+ifeq ($(shell test $(PLATFORM_SDK_VERSION) -ge 34 && echo yes),yes)
 PRODUCT_PACKAGES += \
-    mkfs.erofs \
-    fsck.erofs \
-    dump.erofs
+    mkfs.erofs.recovery \
+    fsck.erofs.recovery \
+    dump.erofs.recovery
+endif
+
+# Dynamic-partition / verified-boot tools (device binaries in both
+# manifests; lpmake/lpadd/lpunpack are host-only, do not add them)
+PRODUCT_PACKAGES += \
+    lpflash \
+    avbctl \
+    bootctl
 
 # Decryption HAL interface libs (present in the working homemade PBRP ramdisk)
 PRODUCT_PACKAGES += \

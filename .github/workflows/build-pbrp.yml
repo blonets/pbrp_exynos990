@@ -11,6 +11,13 @@ permissions:
 
 jobs:
   build:
+    # Build BOTH manifest branches: android-12.1 (closest to the working
+    # Vulcan build) and android-14.0 (latest PBRP, device EROFS tools).
+    # Whichever decrypts /data on-device wins; the other is the fallback.
+    strategy:
+      fail-fast: false
+      matrix:
+        manifest: [android-12.1, android-14.0]
     runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
@@ -43,23 +50,13 @@ jobs:
           git config --global user.email "actions@github.com"
           git config --global color.ui false
 
-      - name: Sync PBRP source (android-12.1, minimal)
+      - name: Sync PBRP source (${{ matrix.manifest }}, minimal)
         run: |
           mkdir -p ~/pbrp && cd ~/pbrp
-          repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb -b android-12.1 --depth=1
-          mkdir -p .repo/local_manifests
-          python3 - <<'PYEOF'
-          import xml.etree.ElementTree as ET
-          base = ET.parse('.repo/manifests/default.xml').getroot()
-          names = {p.get('name') for p in base.iter('project')}
-          tree = ET.parse('.repo/manifests/remove-minimal.xml')
-          root = tree.getroot()
-          for el in list(root):
-              if el.tag == 'remove-project':
-                  el.set('optional', 'true')
-          tree.write('.repo/local_manifests/remove-minimal.xml')
-          print('remove-minimal filtered ok')
-          PYEOF
+          repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb -b ${{ matrix.manifest }} --depth=1
+          # NOTE: remove-minimal.xml is already included by pbrp-default.xml;
+          # adding it again as a local manifest breaks repo sync
+          # (remove-project for already-removed projects).
           repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
           df -h
 
@@ -70,18 +67,34 @@ jobs:
           mkdir -p device/samsung
           cp -r "$GITHUB_WORKSPACE" device/samsung/exynos990
           rm -rf device/samsung/exynos990/.git device/samsung/exynos990/.github
-          ln -sfn exynos990 device/samsung/c2s
+          # BoardConfig resolution (AOSP board_config.mk wildcard
+          # device/*/$(TARGET_DEVICE)/BoardConfig.mk, * crosses slashes):
+          # exactly ONE match must exist. It is
+          # device/samsung/exynos990/c2s/BoardConfig.mk, which includes the
+          # root BoardConfig.mk. A device/samsung/c2s symlink creates
+          # duplicate matches and fails the build, so instead create a
+          # real folder holding only pb.dependencies for roomservice
+          # device lookup, and drop the other devices' folders.
+          mkdir -p device/samsung/c2s
+          cp device/samsung/exynos990/pb.dependencies device/samsung/c2s/
+          rm -rf device/samsung/exynos990/c1s device/samsung/exynos990/r8s \
+                 device/samsung/exynos990/x1s device/samsung/exynos990/y2s \
+                 device/samsung/exynos990/z3s
           cd device/samsung/exynos990
           BASE=https://raw.githubusercontent.com/benly-binh24/twrp_exynos990/android-12.1
           mkdir -p c2s/prebuilt recovery/root/vendor/firmware
           for f in Image dtbo.img dtb.img; do
             curl -fL -o "c2s/prebuilt/$f" "$BASE/c2s/prebuilt/$f"
           done
+          echo "b176261509f64676b1010d0b0dd06add102dcae4156425c90e64372a0cfd763b  c2s/prebuilt/Image" | sha256sum -c -
+          echo "cb4aa2cfecfc72b30fc74d76e8475acbded20f34481972bdefda399b2203e0ef  c2s/prebuilt/dtbo.img" | sha256sum -c -
+          echo "9596875233beaf42706c3427aded6b981f4844e4f05b75ddd5f390c70c51b276  c2s/prebuilt/dtb.img" | sha256sum -c -
           for f in abox_tplg.bin calliope_sram.bin calliope_sram_2.bin \
                    cs40l20.bin cs40l20.wmfw cs40l25a.wmfw cs40l25a_clab.bin \
                    cs40l25a_clab.wmfw cs40l25a_exc.bin dsp_master.bin; do
             curl -fL -o "recovery/root/vendor/firmware/$f" \
-              "$BASE/recovery/root/vendor/firmware/$f" || true
+              "$BASE/recovery/root/vendor/firmware/$f" \
+              || echo "::warning::firmware fetch FAILED for $f - touch/audio firmware may be missing in recovery"
           done
           ls -lh c2s/prebuilt
 
@@ -94,27 +107,68 @@ jobs:
           ccache -M 10G || true
           source build/envsetup.sh
           lunch pb_c2s-eng
-          mka pbrp -j"$(nproc --all)" || mka recoveryimage -j"$(nproc --all)"
+          if mka pbrp -j"$(nproc --all)"; then
+            echo "BUILD_TARGET=pbrp" | tee "$GITHUB_WORKSPACE/build-target.txt"
+          else
+            echo "::warning::mka pbrp failed, falling back to recoveryimage"
+            mka recoveryimage -j"$(nproc --all)"
+            echo "BUILD_TARGET=recoveryimage (fallback)" | tee "$GITHUB_WORKSPACE/build-target.txt"
+          fi
           ls -lh out/target/product/c2s/
+
+      - name: Verify recovery image
+        run: |
+          cd ~/pbrp/out/target/product/c2s
+          ls -lh recovery.img
+          python3 - <<'PYEOF'
+          import struct, gzip, sys
+          d = open('recovery.img','rb').read()
+          assert d[:8] == b'ANDROID!', 'bad boot magic'
+          ks,_,rs,_,_,_,_,page,hdr,osv = struct.unpack_from('<10I', d, 8)
+          print(f'header v{hdr} page={page} kernel={ks} ramdisk={rs} '
+                f'os_version={(osv>>25)&127}.{(osv>>18)&127}.{(osv>>11)&127} size={len(d)}')
+          assert len(d) <= 69009408, 'recovery.img exceeds partition size'
+          off = page + ((ks + page - 1)//page)*page
+          rd = d[off:off+rs]
+          if rd[:2] == b'\x1f\x8b':
+              rd = gzip.decompress(rd)
+          names = []
+          o = 0
+          while o + 110 <= len(rd) and rd[o:o+6] == b'070701':
+              ns = int(rd[o+94:o+102], 16); fs = int(rd[o+54:o+62], 16)
+              name = rd[o+110:o+110+ns-1].decode('utf-8','replace')
+              if name == 'prop.default':
+                  do = (o + 110 + ns + 3) & ~3
+                  props = rd[do:do+fs].decode('utf-8','replace')
+                  print([l for l in props.splitlines() if 'pb.version' in l or 'twrp' in l.lower()][:3])
+              names.append(name)
+              o = ((o + 110 + ns + 3) & ~3) + fs; o = (o + 3) & ~3
+              if name == 'TRAILER!!!': break
+          print('ramdisk entries:', len(names))
+          for want in ['system/bin/recovery','system/lib64/android.hardware.keymaster@3.0.so',
+                       'system/lib64/android.hardware.gatekeeper@1.0.so','system/bin/magiskboot',
+                       'system/bin/lptools','system/bin/fastbootd']:
+              print(want, 'OK' if want in names else 'MISSING')
+          PYEOF
 
       - name: Package outputs
         run: |
           cd ~/pbrp/out/target/product/c2s
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp recovery.img "$GITHUB_WORKSPACE/dist/PBRP-c2s-recovery.img"
+          cp recovery.img "$GITHUB_WORKSPACE/dist/PBRP-c2s-${{ matrix.manifest }}-recovery.img"
           ls PitchBlack*.zip 2>/dev/null && cp PitchBlack*.zip "$GITHUB_WORKSPACE/dist/" || true
           # OdinPack: recovery.img + disabled vbmeta (avbtool from build tree)
           cd "$GITHUB_WORKSPACE/dist"
-          cp PBRP-c2s-recovery.img recovery.img
+          cp PBRP-c2s-${{ matrix.manifest }}-recovery.img recovery.img
           AVBTOOL=$(find ~/pbrp/out/host -name avbtool -type f 2>/dev/null | head -1)
           if [ -n "$AVBTOOL" ]; then
-            "$AVBTOOL" make_vbmeta_image --flags 2 --padding_size 4096 \
+            "$AVBTOOL" make_vbmeta_image --flags 3 --padding_size 4096 \
               --output vbmeta.img || true
           fi
           if [ -f vbmeta.img ]; then
-            tar -cf PBRP-c2s-OdinPack.tar recovery.img vbmeta.img
+            tar -cf PBRP-c2s-${{ matrix.manifest }}-OdinPack.tar recovery.img vbmeta.img
           else
-            tar -cf PBRP-c2s-OdinPack.tar recovery.img
+            tar -cf PBRP-c2s-${{ matrix.manifest }}-OdinPack.tar recovery.img
           fi
           rm -f recovery.img vbmeta.img
           sha256sum * | tee SHA256SUMS.txt
@@ -123,7 +177,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PBRP-c2s
+          name: PBRP-c2s-${{ matrix.manifest }}
           path: dist/*
           if-no-files-found: error
 
@@ -132,8 +186,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd "$GITHUB_WORKSPACE"
-          TAG="pbrp-c2s-$(date -u +%Y%m%d-%H%M)"
+          TAG="pbrp-c2s-${{ matrix.manifest }}-$(date -u +%Y%m%d-%H%M)"
           gh release create "$TAG" dist/* \
             --title "PBRP c2s $TAG" \
-            --notes "PitchBlack Recovery built from source for Galaxy Note20 Ultra 5G (c2s). First test: decrypt + browse internal storage. Keep rollback OdinPack handy." \
+            --notes "PitchBlack Recovery (${{ matrix.manifest }}) for Galaxy Note20 Ultra 5G (c2s). $(cat build-target.txt 2>/dev/null). android-12.1 is the first-test candidate; android-14.0 is EXPERIMENTAL. First flash: recovery.img only, do not touch vbmeta. First test: decrypt + browse/copy internal storage. Keep rollback OdinPack handy." \
             || echo "release failed, artifacts still uploaded"

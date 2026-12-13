@@ -36,7 +36,7 @@ BOARD_MKBOOTIMG_ARGS := \
     --dtb $(DEVICE_PATH)/$(PRODUCT_DEVICE)/prebuilt/dtb.img \
     --ramdisk_offset 0x01000000 \
     --dtb_offset 0 \
-    --os_version 16.0.0 \
+    --os_version 14.0.0 \
     --tags_offset 0x00000100 \
     --header_version 2
 
@@ -59,8 +59,22 @@ BOARD_AVB_RECOVERY_KEY_PATH := external/avb/test/data/testkey_rsa4096.pem
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX := 1
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX_LOCATION := 1
 
-# Partitions
+# Partitions (moved from c2s/BoardConfig.mk: that file is NOT included by
+# the build - only this root BoardConfig.mk is, via device/samsung/c2s)
 BOARD_FLASH_BLOCK_SIZE := 4096
+BOARD_BOOTIMAGE_PARTITION_SIZE := 61865984
+BOARD_DTBOIMG_PARTITION_SIZE := 8388608
+BOARD_RECOVERYIMAGE_PARTITION_SIZE := 69009408
+
+# Dynamic partitions
+BOARD_SUPER_PARTITION_SIZE := 10276044800
+BOARD_SUPER_PARTITION_GROUPS := group_basic
+BOARD_GROUP_BASIC_SIZE := 10271850496
+BOARD_GROUP_BASIC_PARTITION_LIST := system odm product vendor
+
+# Display
+TW_MAX_BRIGHTNESS := 255
+TW_DEFAULT_BRIGHTNESS := 128
 
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
@@ -105,12 +119,32 @@ TWRP_INCLUDE_LOGCAT := true
 TARGET_USES_LOGD := true
 
 # PitchBlack Recovery / crypto (data decryption is a hard requirement:
-# /data is encrypted (FBE) and must decrypt + browse in recovery)
+# /data is encrypted (FBE) and must decrypt + browse in recovery.
+# Do NOT add TW_FORCE_KEYMASTER_VER or change fscrypt policy without a
+# device test: the working Vulcan build decrypts with this exact setup.)
 TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true
 TW_USE_FSCRYPT_POLICY := 2
 BOARD_USES_METADATA_PARTITION := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
-# Extra filesystem tools
-TW_INCLUDE_NTFS_3G := true
-TW_ENABLE_FS_COMPRESSION := true
+
+# Extra features (verified against PBRP android-12.1 + android-14.0
+# bootable/recovery sources; unknown flags are ignored on the other branch)
+TW_INCLUDE_FASTBOOTD := true
+TW_ENABLE_BLKDISCARD := true
+TW_INCLUDE_FB2PNG := true
+TW_INCLUDE_JPEG := true
+TW_USE_SAMSUNG_HAPTICS := true
+# Torch node taken from the working Vulcan ramdisk recovery binary
+PB_TORCH_PATH := "/sys/devices/virtual/camera/flash/rear_flash"
+# Accept OTA/install zips asserting any of these device names
+TARGET_OTA_ASSERT_DEVICE := c2s,c2slte,SM-N986B,SM-N985F,N986B,N985F
+
+# Filesystem types for image creation / formatting in recovery
+BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
+BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_METADATAIMAGE_FILE_SYSTEM_TYPE := ext4
+# Encrypted backups (openaes): in PBRP source this is enabled by setting
+# TW_EXCLUDE_ENCRYPTED_BACKUPS to any non-empty value, including false;
+# leaving it unset disables encrypted backups.
+TW_EXCLUDE_ENCRYPTED_BACKUPS := false
