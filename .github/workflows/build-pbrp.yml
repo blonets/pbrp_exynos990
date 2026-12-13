@@ -55,8 +55,8 @@ jobs:
           tree = ET.parse('.repo/manifests/remove-minimal.xml')
           root = tree.getroot()
           for el in list(root):
-              if el.tag == 'remove-project' and el.get('name') not in names:
-                  root.remove(el)
+              if el.tag == 'remove-project':
+                  el.set('optional', 'true')
           tree.write('.repo/local_manifests/remove-minimal.xml')
           print('remove-minimal filtered ok')
           PYEOF
