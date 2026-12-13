@@ -1,0 +1,127 @@
+name: Build PBRP c2s (Note20 Ultra 5G)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-12.1
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - name: Checkout device tree
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/powershell /usr/share/swift || true
+          df -h
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev liblz4-tool libncurses5 \
+            libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+            lzop pngcrush rsync schedtool squashfs-tools xsltproc zip \
+            zlib1g-dev python3 python-is-python3 unzip fontconfig \
+            libgl1-mesa-dev x11proto-core-dev libx11-dev
+          mkdir -p ~/bin
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+rx ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "blonets"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+
+      - name: Sync PBRP source (android-12.1, minimal)
+        run: |
+          mkdir -p ~/pbrp && cd ~/pbrp
+          repo init -u https://github.com/PitchBlackRecoveryProject/manifest_pb -b android-12.1 --depth=1
+          mkdir -p .repo/local_manifests
+          cp .repo/manifests/remove-minimal.xml .repo/local_manifests/remove-minimal.xml
+          repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+          df -h
+
+      - name: Place device tree + fetch prebuilts
+        run: |
+          cd ~/pbrp
+          rm -rf device/samsung/exynos990
+          mkdir -p device/samsung
+          cp -r "$GITHUB_WORKSPACE" device/samsung/exynos990
+          rm -rf device/samsung/exynos990/.git device/samsung/exynos990/.github
+          cd device/samsung/exynos990
+          BASE=https://raw.githubusercontent.com/benly-binh24/twrp_exynos990/android-12.1
+          mkdir -p c2s/prebuilt recovery/root/vendor/firmware
+          for f in Image dtbo.img dtb.img; do
+            curl -fL -o "c2s/prebuilt/$f" "$BASE/c2s/prebuilt/$f"
+          done
+          for f in abox_tplg.bin calliope_sram.bin calliope_sram_2.bin \
+                   cs40l20.bin cs40l20.wmfw cs40l25a.wmfw cs40l25a_clab.bin \
+                   cs40l25a_clab.wmfw cs40l25a_exc.bin dsp_master.bin; do
+            curl -fL -o "recovery/root/vendor/firmware/$f" \
+              "$BASE/recovery/root/vendor/firmware/$f" || true
+          done
+          ls -lh c2s/prebuilt
+
+      - name: Build PBRP
+        run: |
+          cd ~/pbrp
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export USE_CCACHE=1
+          export CCACHE_EXEC=/usr/bin/ccache
+          ccache -M 10G || true
+          source build/envsetup.sh
+          lunch pb_c2s-eng
+          mka pbrp -j"$(nproc --all)" || mka recoveryimage -j"$(nproc --all)"
+          ls -lh out/target/product/c2s/
+
+      - name: Package outputs
+        run: |
+          cd ~/pbrp/out/target/product/c2s
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp recovery.img "$GITHUB_WORKSPACE/dist/PBRP-c2s-recovery.img"
+          ls PitchBlack*.zip 2>/dev/null && cp PitchBlack*.zip "$GITHUB_WORKSPACE/dist/" || true
+          # OdinPack: recovery.img + disabled vbmeta (avbtool from build tree)
+          cd "$GITHUB_WORKSPACE/dist"
+          cp PBRP-c2s-recovery.img recovery.img
+          AVBTOOL=$(find ~/pbrp/out/host -name avbtool -type f 2>/dev/null | head -1)
+          if [ -n "$AVBTOOL" ]; then
+            "$AVBTOOL" make_vbmeta_image --flags 2 --padding_size 4096 \
+              --output vbmeta.img || true
+          fi
+          if [ -f vbmeta.img ]; then
+            tar -cf PBRP-c2s-OdinPack.tar recovery.img vbmeta.img
+          else
+            tar -cf PBRP-c2s-OdinPack.tar recovery.img
+          fi
+          rm -f recovery.img vbmeta.img
+          sha256sum * | tee SHA256SUMS.txt
+          ls -lh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PBRP-c2s
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          TAG="pbrp-c2s-$(date -u +%Y%m%d-%H%M)"
+          gh release create "$TAG" dist/* \
+            --title "PBRP c2s $TAG" \
+            --notes "PitchBlack Recovery built from source for Galaxy Note20 Ultra 5G (c2s). First test: decrypt + browse internal storage. Keep rollback OdinPack handy." \
+            || echo "release failed, artifacts still uploaded"
