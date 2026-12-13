@@ -59,8 +59,9 @@ BOARD_AVB_RECOVERY_KEY_PATH := external/avb/test/data/testkey_rsa4096.pem
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX := 1
 BOARD_AVB_RECOVERY_ROLLBACK_INDEX_LOCATION := 1
 
-# Partitions (moved from c2s/BoardConfig.mk: that file is NOT included by
-# the build - only this root BoardConfig.mk is, via device/samsung/c2s)
+# Partitions. NOTE: c2s/BoardConfig.mk IS the wildcard match
+# (device/*/$(TARGET_DEVICE)/BoardConfig.mk) and includes this root file
+# last, so values here win over the duplicates in c2s/BoardConfig.mk.
 BOARD_FLASH_BLOCK_SIZE := 4096
 BOARD_BOOTIMAGE_PARTITION_SIZE := 61865984
 BOARD_DTBOIMG_PARTITION_SIZE := 8388608
@@ -95,7 +96,10 @@ RECOVERY_SDCARD_ON_DATA := true
 TARGET_USES_MKE2FS := true
 
 # TWRP specific build flags
-TW_DEVICE_VERSION := PBRP_c2s_blonets_v1
+# Credit shown in recovery About (PBRP reads MAINTAINER make var ->
+# pb_maintainer in extras.xml) and in the version string
+MAINTAINER := Osama Abotmmaa & Muse
+TW_DEVICE_VERSION := Osama-Muse_v1
 TW_THEME := portrait_hdpi
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel/brightness"
 TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone0/temp"
@@ -108,7 +112,8 @@ TW_BACKUP_EXCLUSIONS := /data/fonts/files
 TW_EXTRA_LANGUAGES := true
 TW_EXCLUDE_APEX := true
 TW_EXCLUDE_DEFAULT_USB_INIT := true
-TW_ENABLE_FS_COMPRESSION := true
+# TW_ENABLE_FS_COMPRESSION is a dead flag on 12.1/14.0 (F2FS compression
+# comes from kernel + fstab); intentionally not set.
 TW_INCLUDE_NTFS_3G := true
 TW_INCLUDE_LIBRESETPROP := true
 TW_INCLUDE_RESETPROP := true

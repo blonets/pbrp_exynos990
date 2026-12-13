@@ -44,8 +44,10 @@ Download ready images from
    partition**, then **Reboot → Recovery**. Do not touch vbmeta.
 3. First test before anything else: decrypt `/data`, browse internal
    storage, copy/paste a small file.
-4. Alternatively flash the OdinPack tar in Odin's **USERDATA** slot
-   with Auto Reboot off.
+4. Alternatively flash the OdinPack tar in Odin's **AP** slot
+   with Auto Reboot off. Prerequisites: unlocked bootloader and
+   vbmeta verification already disabled, otherwise the device will
+   refuse the custom recovery.
 
 ## Known limitations
 
@@ -119,8 +121,9 @@ Licensed under Apache License 2.0, following upstream projects.
    ثم **Reboot → Recovery**. لا تلمس vbmeta.
 3. أول اختبار قبل أي شيء: فك تشفير البيانات، تصفح الذاكرة الداخلية،
    وانسخ ملفًا صغيرًا والصقه.
-4. أو فلّش ملف OdinPack في خانة **USERDATA** في Odin مع إيقاف
-   إعادة التشغيل التلقائي.
+4. أو فلّش ملف OdinPack في خانة **AP** في Odin مع إيقاف إعادة
+   التشغيل التلقائي. شروط مسبقة: بووتلودر مفتوح وتحقق vbmeta
+   معطّل أصلًا، وإلا سيرفض الجهاز الريكفري المعدّل.
 
 ## حدود معروفة
 

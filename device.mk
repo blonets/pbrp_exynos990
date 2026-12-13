@@ -34,7 +34,7 @@ PRODUCT_COPY_FILES += $(call find-copy-subdir-files,*,$(DEVICE_PATH)/recovery/ro
 # manifest (12.1 external/erofs-utils is host-only mkfs.erofs, and
 # fsck.erofs/dump.erofs do not exist there at all). Kernel EROFS mount
 # works on both; tools are added only where the modules exist.
-ifeq ($(shell test $(PLATFORM_SDK_VERSION) -ge 34 && echo yes),yes)
+ifneq ($(filter 34 35 36,$(PLATFORM_SDK_VERSION)),)
 PRODUCT_PACKAGES += \
     mkfs.erofs.recovery \
     fsck.erofs.recovery \
@@ -52,3 +52,8 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.keymaster@3.0 \
     android.hardware.gatekeeper@1.0
+
+# Credit properties (About page uses MAINTAINER; these are for getprop)
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.pb.maintainer=Osama_Abotmmaa_and_Muse \
+    ro.pb.device=c2s

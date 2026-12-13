@@ -1,0 +1,7 @@
+c2s/prebuilt/Image
+c2s/prebuilt/dtbo.img
+c2s/prebuilt/dtb.img
+recovery/root/vendor/firmware/*.bin
+recovery/root/vendor/firmware/*.wmfw
+dist/
+build-target.txt

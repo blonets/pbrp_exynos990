@@ -5,10 +5,10 @@
 /recovery	    emmc		/dev/block/bootdevice/by-name/recovery		flags=backup=1;flashimg=1;display="Recovery"
 /vbmeta		    emmc		/dev/block/bootdevice/by-name/vbmeta		flags=backup=1;flashimg=1;display="VBMeta"
 
-/system_image	emmc		/dev/block/bootdevice/by-name/system		flags=backup=1;flashimg=1
-/odm_image	    emmc		/dev/block/bootdevice/by-name/odm		    flags=backup=1;flashimg=1;display="ODM Image"
-/product_image	emmc		/dev/block/bootdevice/by-name/product		flags=backup=1;flashimg=1;display="Product Image"
-/vendor_image	emmc		/dev/block/bootdevice/by-name/vendor		flags=backup=1;flashimg=1
+/system_image	emmc		/dev/block/mapper/system		flags=backup=1;flashimg=1
+/odm_image	    emmc		/dev/block/mapper/odm		    flags=backup=1;flashimg=1;display="ODM Image"
+/product_image	emmc		/dev/block/mapper/product		flags=backup=1;flashimg=1;display="Product Image"
+/vendor_image	emmc		/dev/block/mapper/vendor		flags=backup=1;flashimg=1
 
 /cache		    ext4		/dev/block/bootdevice/by-name/cache
 /efs		    ext4		/dev/block/bootdevice/by-name/efs		    flags=backup=1;display="EFS"
@@ -21,7 +21,9 @@
 /optics_image	emmc		/dev/block/bootdevice/by-name/optics		flags=backup=1;flashimg=1;display="Optics Image"
 /prism_image	emmc		/dev/block/bootdevice/by-name/prism		    flags=backup=1;flashimg=1;display="Prism Image"
 
-# Samsung ODE (Knox DualDAR)
+# Logical partitions live in super: image entries must use /dev/block/mapper/*
+# Samsung ODE (Knox DualDAR) - wipeduringfactoryreset matches stock/Vulcan:
+# factory reset clears DualDAR keys, same as stock recovery behavior
 /keydata        ext4		/dev/block/bootdevice/by-name/keydata		flags=backup=1;display="Keydata";wipeduringfactoryreset
 /keyrefuge      ext4		/dev/block/bootdevice/by-name/keyrefuge		flags=backup=1;display="Keyrefuge";wipeduringfactoryreset
 
