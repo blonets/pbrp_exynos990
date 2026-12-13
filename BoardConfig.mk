@@ -98,7 +98,7 @@ TARGET_USES_MKE2FS := true
 # TWRP specific build flags
 # Credit shown in recovery About (PBRP reads MAINTAINER make var ->
 # pb_maintainer in extras.xml) and in the version string
-MAINTAINER := Osama Abotmmaa & Muse
+MAINTAINER := Osama Abotmmaa and Muse
 TW_DEVICE_VERSION := Osama-Muse_v1
 TW_THEME := portrait_hdpi
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel/brightness"
