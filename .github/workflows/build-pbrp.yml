@@ -67,6 +67,14 @@ jobs:
           </manifest>
           XML
           repo sync -c -j8 --force-sync --no-clone-bundle --no-tags
+          # openaes (encrypted backups) uses K&R prototypes; newer clang
+          # on android-14 makes that a hard error. Downgrade for this
+          # module only.
+          if [ -f bootable/recovery/openaes/Android.mk ]; then
+            sed -i 's/^\(LOCAL_MODULE.*\)$/\1\nLOCAL_CFLAGS += -Wno-error=deprecated-non-prototype -std=gnu17/' \
+              bootable/recovery/openaes/Android.mk
+            grep -n "deprecated-non-prototype" bootable/recovery/openaes/Android.mk
+          fi
           df -h
 
       - name: Place device tree + fetch prebuilts
